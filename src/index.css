@@ -1,0 +1,184 @@
+@import "tailwindcss";
+@import "aos/dist/aos.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-void: #0D1321;
+  --color-plate: #151E30;
+  --color-gunmetal: #1B2436;
+  --color-line-machined: #26334D;
+  --color-ink-ceramic: #F0F4F8;
+  --color-ink-slate: #94A3B8;
+  --color-accent-brass: #E6A23C;
+  --color-accent-signal: #D64545;
+
+  --font-display: "Clash Display", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --animate-border-beam: border-beam calc(var(--duration) * 1s) infinite linear;
+
+  @keyframes border-beam {
+    100% {
+      offset-distance: 100%;
+    }
+  }
+}
+
+:root {
+  color-scheme: dark;
+  --bg-void: #0D1321;
+  --bg-plate: #151E30;
+  --bg-gunmetal: #1B2436;
+  --line-machined: #26334D;
+  --ink-ceramic: #F0F4F8;
+  --ink-slate: #94A3B8;
+  --accent-brass: #E6A23C;
+  --accent-signal: #D64545;
+
+  /* Named motion curves from ui-animation */
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-move: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-press: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg-void);
+  color: var(--ink-ceramic);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+body {
+  min-height: 100vh;
+  background-color: var(--bg-void);
+  color: var(--ink-ceramic);
+  overflow-x: clip;
+}
+
+/* Machined glass panel surfaces */
+.machined-surface {
+  background: rgba(13, 19, 33, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.machined-plate {
+  background: rgba(21, 30, 48, 0.78);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(38, 51, 77, 0.92);
+}
+
+/* Subtle architectural noise overlay */
+.grain-overlay {
+  pointer-events: none;
+  background-image: radial-gradient(rgba(240, 244, 248, 0.03) 1px, transparent 0);
+  background-size: 28px 28px;
+}
+
+/* Focus visibility floor */
+:focus-visible {
+  outline: 2px solid var(--accent-brass);
+  outline-offset: 2px;
+}
+
+/* Button press feedback */
+.press-feedback {
+  touch-action: manipulation;
+  transition:
+    transform 120ms var(--ease-press),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.press-feedback:active {
+  transform: scale(0.97);
+}
+
+/* Custom range input styled as machined brass slider */
+input[type="range"].brass-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 2px;
+  background: #26334D;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+input[type="range"].brass-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #E6A23C;
+  border: 2px solid #0D1321;
+  box-shadow: 0 0 0 1px rgba(230, 162, 60, 0.55);
+  transition: transform 140ms var(--ease-enter);
+}
+
+input[type="range"].brass-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #E6A23C;
+  border: 2px solid #0D1321;
+  box-shadow: 0 0 0 1px rgba(230, 162, 60, 0.55);
+  transition: transform 140ms var(--ease-enter);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  input[type="range"].brass-slider:hover::-webkit-slider-thumb {
+    transform: scale(1.18);
+  }
+  input[type="range"].brass-slider:hover::-moz-range-thumb {
+    transform: scale(1.18);
+  }
+}
+
+/* Keep AOS readable even if reduced motion is preferred */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  [data-aos] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .animate-border-beam {
+    animation-play-state: paused !important;
+  }
+}
+
+/* Scroll-linked reading progress line using CSS scroll-driven animation when supported */
+.scroll-rail-fill {
+  transform-origin: left center;
+  transform: scaleX(var(--scroll-progress, 0));
+}
+
+@supports (animation-timeline: scroll()) {
+  @keyframes rail-grow {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  .scroll-rail-fill-native {
+    transform-origin: left center;
+    animation: rail-grow linear both;
+    animation-timeline: scroll(root);
+  }
+}
