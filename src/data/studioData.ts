@@ -2,16 +2,21 @@ export type ShaderMode = 'pbr' | 'wireframe' | 'clay' | 'thermal';
 
 export type LightingPreset = 'twilight' | 'eclipse' | 'cryo';
 
+export type CameraPreset = 'auto' | 'hero' | 'core' | 'gimbal' | 'top';
+
 export interface SceneSettings {
   shaderMode: ShaderMode;
   lightingPreset: LightingPreset;
+  cameraPreset: CameraPreset;
   autoRotate: boolean;
   coreEnergy: number; // 0.3 to 1.8
   ringSpread: number; // 0.8 to 1.5
+  explodeFactor: number; // 0 to 1 (teardown inspection)
 }
 
 export interface TelemetryData {
   fps: number;
+  frameMs: number;
   triangles: number;
   drawCalls: number;
   geometries: number;

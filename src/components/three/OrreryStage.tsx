@@ -5,7 +5,12 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import type { LightingPreset, SceneSettings, TelemetryData } from '@/data/studioData';
+import type {
+  CameraPreset,
+  LightingPreset,
+  SceneSettings,
+  TelemetryData,
+} from '@/data/studioData';
 import {
   createClayMaterial,
   createCorePlasmaMaterial,
@@ -18,6 +23,7 @@ import {
 interface OrreryStageProps {
   settings: SceneSettings;
   onTelemetry: (data: TelemetryData) => void;
+  onLoadProgress?: (progress: number, ready: boolean) => void;
 }
 
 interface LightingConfig {
@@ -92,6 +98,13 @@ const CAMERA_WAYPOINTS: {
   { p: 1.0, pos: new THREE.Vector3(0.0, 1.15, 8.5), look: new THREE.Vector3(0.0, -0.2, 0) },
 ];
 
+const MANUAL_CAMERAS: Record<Exclude<CameraPreset, 'auto'>, { pos: THREE.Vector3; look: THREE.Vector3 }> = {
+  hero: { pos: new THREE.Vector3(-1.42, 1.4, 7.2), look: new THREE.Vector3(-1.18, -0.02, 0) },
+  core: { pos: new THREE.Vector3(-0.7, 0.35, 3.15), look: new THREE.Vector3(-0.55, 0.0, 0) },
+  gimbal: { pos: new THREE.Vector3(4.35, 1.15, 4.15), look: new THREE.Vector3(0.0, 0.0, 0) },
+  top: { pos: new THREE.Vector3(-0.6, 6.8, 2.35), look: new THREE.Vector3(-0.4, 0.0, 0) },
+};
+
 function sampleWaypoints(progress: number, outPos: THREE.Vector3, outLook: THREE.Vector3) {
   const clamped = Math.max(0, Math.min(1, progress));
   for (let i = 0; i < CAMERA_WAYPOINTS.length - 1; i++) {
@@ -117,14 +130,22 @@ interface SwappableMesh {
   isEmissive: boolean;
 }
 
-export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
+interface ExplodePart {
+  obj: THREE.Object3D;
+  basePos: THREE.Vector3;
+  offsetDir: THREE.Vector3;
+}
+
+export function OrreryStage({ settings, onTelemetry, onLoadProgress }: OrreryStageProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const settingsRef = useRef<SceneSettings>(settings);
   const onTelemetryRef = useRef(onTelemetry);
+  const onLoadProgressRef = useRef(onLoadProgress);
   const [webglFailed, setWebglFailed] = useState(false);
 
   settingsRef.current = settings;
   onTelemetryRef.current = onTelemetry;
+  onLoadProgressRef.current = onLoadProgress;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -140,6 +161,7 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
       });
     } catch {
       setWebglFailed(true);
+      onLoadProgressRef.current?.(100, true);
       return;
     }
 
@@ -169,7 +191,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
     camera.position.copy(CAMERA_WAYPOINTS[0].pos);
 
-    // Subtle selective Unreal Bloom (only hot core veins, conduits & beacons glow)
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
@@ -183,7 +204,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     composer.addPass(bloomPass);
     composer.addPass(outputPass);
 
-    // Studio lighting rig
     const keyLight = new THREE.DirectionalLight(initialLight.keyColor, initialLight.keyIntensity);
     keyLight.position.set(6, 8, 6);
     scene.add(keyLight);
@@ -198,7 +218,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     const corePointLight = new THREE.PointLight('#E6A23C', 8.0, 14, 1.45);
     scene.add(corePointLight);
 
-    // Diagnostic shaders shared across the exported Blender meshes
     const matWirePrimary = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#E6A23C'),
       wireframe: true,
@@ -218,15 +237,12 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     const matCorePlasma = createCorePlasmaMaterial();
     const matCorona = createCoronaShellMaterial();
 
-    // Live atmospheric corona shell centered inside the Blender core
     const coronaMesh = new THREE.Mesh(new THREE.SphereGeometry(0.92, 36, 36), matCorona);
     scene.add(coronaMesh);
 
-    // Root container receiving the Blender GLB scene
     const modelPivot = new THREE.Group();
     scene.add(modelPivot);
 
-    // Named Blender rig handles for true nested-axis mechanical animation
     let outerGimbal: THREE.Object3D | null = null;
     const outerBaseQuat = new THREE.Quaternion();
     const spinYQuat = new THREE.Quaternion();
@@ -236,10 +252,21 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     let armorLattice: THREE.Object3D | null = null;
     let energyLattice: THREE.Object3D | null = null;
     let droneGroup: THREE.Object3D | null = null;
+
+    const explodeParts: ExplodePart[] = [];
+    const droneScaleParts: { obj: THREE.Object3D; basePos: THREE.Vector3 }[] = [];
     const swappables: SwappableMesh[] = [];
     const emissiveMats: THREE.MeshStandardMaterial[] = [];
 
-    // Load the real Blender 5.3 exported glTF 2.0 model
+    const registerExplode = (obj: THREE.Object3D | null, dir: THREE.Vector3) => {
+      if (!obj) return;
+      explodeParts.push({
+        obj,
+        basePos: obj.position.clone(),
+        offsetDir: dir.clone(),
+      });
+    };
+
     const loader = new GLTFLoader();
     loader.load(
       './models/helios_core.glb',
@@ -248,7 +275,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
         const root = gltf.scene;
         modelPivot.add(root);
 
-        // Locate named Blender groups exported from build_helios_core.py
         outerGimbal = root.getObjectByName('Gimbal_Outer_Group') ?? null;
         if (outerGimbal) outerBaseQuat.copy(outerGimbal.quaternion);
         midGimbal = root.getObjectByName('Gimbal_Mid_Group') ?? null;
@@ -258,11 +284,24 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
         energyLattice = root.getObjectByName('Core_EnergyLattice') ?? null;
         droneGroup = root.getObjectByName('Orbital_Drones') ?? null;
 
+        // Register teardown disassembly offsets along true mechanical axes
+        registerExplode(root.getObjectByName('PolarHub_Top') ?? null, new THREE.Vector3(0, 1.35, 0));
+        registerExplode(root.getObjectByName('PolarHub_Bottom') ?? null, new THREE.Vector3(0, -1.35, 0));
+        registerExplode(turbineShroud, new THREE.Vector3(0, 0.72, 0));
+        registerExplode(armorLattice, new THREE.Vector3(0, -0.58, 0));
+        registerExplode(innerGimbal, new THREE.Vector3(0, 0.0, 0.72));
+        registerExplode(midGimbal, new THREE.Vector3(0.75, 0.0, 0));
+
+        if (droneGroup) {
+          droneGroup.children.forEach((child) => {
+            droneScaleParts.push({ obj: child, basePos: child.position.clone() });
+          });
+        }
+
         root.traverse((obj) => {
           if (!(obj instanceof THREE.Mesh)) return;
           const origMat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
 
-          // Replace static reactor orb with live animated 4-octave FBM fusion shader!
           if (obj.name === 'Core_ReactorOrb') {
             obj.material = matCorePlasma;
             return;
@@ -271,7 +310,13 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
           let heatBias = 0.08;
           let isEmissive = false;
           if (origMat instanceof THREE.MeshStandardMaterial) {
-            if (origMat.name.includes('AmberConduit') || obj.name.includes('Conduit') || obj.name.includes('Glow') || obj.name.includes('Beacon') || obj.name.includes('EnergyLattice')) {
+            if (
+              origMat.name.includes('AmberConduit') ||
+              obj.name.includes('Conduit') ||
+              obj.name.includes('Glow') ||
+              obj.name.includes('Beacon') ||
+              obj.name.includes('EnergyLattice')
+            ) {
               origMat.emissive.set('#E6A23C');
               origMat.emissiveIntensity = 1.9;
               if (!emissiveMats.includes(origMat)) emissiveMats.push(origMat);
@@ -286,20 +331,23 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
             }
           }
 
-          swappables.push({
-            mesh: obj,
-            pbr: origMat,
-            heatBias,
-            isEmissive,
-          });
+          swappables.push({ mesh: obj, pbr: origMat, heatBias, isEmissive });
         });
 
-        // Force re-apply active shader/lighting mode once loaded
         lastAppliedMode = '';
+        onLoadProgressRef.current?.(100, true);
       },
-      undefined,
+      (evt) => {
+        if (disposed) return;
+        if (evt.total > 0) {
+          onLoadProgressRef.current?.(Math.min(99, Math.round((evt.loaded / evt.total) * 100)), false);
+        }
+      },
       () => {
-        if (!disposed) setWebglFailed(true);
+        if (!disposed) {
+          setWebglFailed(true);
+          onLoadProgressRef.current?.(100, true);
+        }
       }
     );
 
@@ -326,7 +374,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     const equatorialArc = new THREE.LineSegments(arcGeo, arcMat);
     scene.add(equatorialArc);
 
-    // Grounded holographic radar / astrolabe deck
     const floorGeo = new THREE.PlaneGeometry(30, 30, 1, 1);
     const floorMat = createFloorGridMaterial();
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
@@ -334,7 +381,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     floorMesh.position.y = -2.95;
     scene.add(floorMesh);
 
-    // Atmospheric depth dust field
     const particleCount = 680;
     const pPositions = new Float32Array(particleCount * 3);
     for (let i = 0; i < particleCount; i++) {
@@ -358,7 +404,6 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     const particles = new THREE.Points(pGeo, pMat);
     scene.add(particles);
 
-    // Interactive orbit & scroll camera state
     let targetParallaxX = 0;
     let targetParallaxY = 0;
     let isDragging = false;
@@ -370,6 +415,13 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
     let targetDragPitch = 0;
     let scrollProgress = 0;
     let smoothScroll = 0;
+    let smoothExplode = 0;
+
+    const currentCamPos = CAMERA_WAYPOINTS[0].pos.clone();
+    const currentCamLook = CAMERA_WAYPOINTS[0].look.clone();
+    const desiredCamPos = new THREE.Vector3();
+    const desiredCamLook = new THREE.Vector3();
+    const rotAxisY = new THREE.Vector3(0, 1, 0);
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -486,16 +538,13 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
       corePointLight.intensity = 5.0 * s.coreEnergy + 2.4;
     };
 
-    const camPos = new THREE.Vector3();
-    const camLook = new THREE.Vector3();
-    const rotAxisY = new THREE.Vector3(0, 1, 0);
     const clock = new THREE.Clock();
-
     let animId = 0;
     let simTime = 0;
     let frameCount = 0;
     let telemetryElapsed = 0;
     let currentSpread = settingsRef.current.ringSpread;
+    const tmpVec = new THREE.Vector3();
 
     const tick = () => {
       animId = window.requestAnimationFrame(tick);
@@ -520,15 +569,25 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
       currentSpread += (s.ringSpread - currentSpread) * Math.min(1, dt * 6);
       modelPivot.scale.setScalar(0.92 + (currentSpread - 0.8) * 0.16);
 
-      // Animate Blender-rigged sub-assemblies strictly along their true hinged axes (glTF Y-up)
+      // Smooth exploded teardown assembly separation
+      smoothExplode += (s.explodeFactor - smoothExplode) * Math.min(1, dt * 7);
+      for (let i = 0; i < explodeParts.length; i++) {
+        const part = explodeParts[i];
+        tmpVec.copy(part.basePos).addScaledVector(part.offsetDir, smoothExplode);
+        part.obj.position.copy(tmpVec);
+      }
+      for (let i = 0; i < droneScaleParts.length; i++) {
+        const d = droneScaleParts[i];
+        d.obj.position.copy(d.basePos).multiplyScalar(1 + smoothExplode * 0.42);
+      }
+      armorLattice?.scale.setScalar(1 + smoothExplode * 0.34);
+
       if (s.autoRotate && !reduced) {
         if (outerGimbal) {
           spinYQuat.setFromAxisAngle(rotAxisY, simTime * 0.16);
           outerGimbal.quaternion.multiplyQuaternions(spinYQuat, outerBaseQuat);
         }
-        // Verified GLB local axis: Mid hinges strictly around local X
         if (midGimbal) midGimbal.rotation.x = 0.9 + simTime * 0.34;
-        // Verified GLB local axis: Inner hinges strictly around local Z
         if (innerGimbal) innerGimbal.rotation.z = -0.84 + simTime * 0.52;
         if (turbineShroud) turbineShroud.rotation.y = -simTime * 0.22;
         if (armorLattice) armorLattice.rotation.y = simTime * 0.1;
@@ -538,14 +597,21 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
         particles.rotation.y = simTime * 0.018;
       }
 
+      // Choose scroll choreography OR user-selected manual camera preset
       const isMobile = window.innerWidth < 1024;
-      smoothScroll += (scrollProgress - smoothScroll) * (reduced ? 1 : Math.min(1, dt * 8.5));
-      sampleWaypoints(smoothScroll, camPos, camLook);
+      if (s.cameraPreset === 'auto') {
+        smoothScroll += (scrollProgress - smoothScroll) * (reduced ? 1 : Math.min(1, dt * 8.5));
+        sampleWaypoints(smoothScroll, desiredCamPos, desiredCamLook);
+      } else {
+        const preset = MANUAL_CAMERAS[s.cameraPreset];
+        desiredCamPos.copy(preset.pos);
+        desiredCamLook.copy(preset.look);
+      }
 
       if (isMobile) {
-        camPos.x *= 0.2;
-        camLook.x = 0;
-        camPos.z += 2.2;
+        desiredCamPos.x *= 0.2;
+        desiredCamLook.x = 0;
+        desiredCamPos.z += 2.2;
       }
 
       dragYaw += (targetDragYaw - dragYaw) * Math.min(1, dt * 8);
@@ -554,24 +620,26 @@ export function OrreryStage({ settings, onTelemetry }: OrreryStageProps) {
         targetDragYaw *= 1 - Math.min(0.4, dt * 0.16);
       }
 
-      const px = reduced ? 0 : targetParallaxX * 0.32;
-      const py = reduced ? 0 : -targetParallaxY * 0.2;
+      desiredCamPos.applyAxisAngle(rotAxisY, dragYaw);
+      desiredCamPos.x += reduced ? 0 : targetParallaxX * 0.32;
+      desiredCamPos.y += (reduced ? 0 : -targetParallaxY * 0.2) + dragPitch * 2.1;
 
-      camPos.applyAxisAngle(rotAxisY, dragYaw);
-      camPos.x += px;
-      camPos.y += py + dragPitch * 2.1;
+      const camBlend = s.cameraPreset === 'auto' ? Math.min(1, dt * 10) : Math.min(1, dt * 5.2);
+      currentCamPos.lerp(desiredCamPos, reduced ? 1 : camBlend);
+      currentCamLook.lerp(desiredCamLook, reduced ? 1 : camBlend);
 
-      camera.position.copy(camPos);
-      camera.lookAt(camLook);
+      camera.position.copy(currentCamPos);
+      camera.lookAt(currentCamLook);
 
       composer.render();
 
       frameCount += 1;
       telemetryElapsed += dt;
       if (telemetryElapsed >= 0.45) {
-        const fps = Math.round(frameCount / telemetryElapsed);
+        const fps = Math.max(1, Math.round(frameCount / telemetryElapsed));
         onTelemetryRef.current({
-          fps: Math.max(1, fps),
+          fps,
+          frameMs: Number((1000 / fps).toFixed(1)),
           triangles: renderer.info.render.triangles,
           drawCalls: renderer.info.render.calls,
           geometries: renderer.info.memory.geometries,

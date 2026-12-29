@@ -13,14 +13,35 @@ export function SpecsSection() {
   return (
     <section id="specs" className="relative px-5 py-28 sm:px-8 lg:py-32">
       <div className="mx-auto max-w-7xl">
-        <div className="max-w-2xl" data-aos="fade-up">
+        <div
+          className="max-w-2xl rounded-3xl bg-gradient-to-br from-[#0C1220]/72 via-[#0C1220]/45 to-transparent p-1"
+          data-aos="fade-up"
+        >
           <p className="text-sm font-medium text-[#E6A23C]">Architecture &amp; budgets</p>
           <h2 className="mt-3 font-display text-[clamp(2.1rem,4vw,3.4rem)] font-semibold leading-[1.06] tracking-[-0.025em] text-[#F0F4F8]">
             Engineered to hold frame pacing under heavy fire.
           </h2>
         </div>
 
-        <div className="mt-12 grid gap-5 lg:grid-cols-12" data-no-orbit>
+        {/* Quiet structural pipeline strip */}
+        <div
+          data-aos="fade-up"
+          className="machined-surface mt-10 grid grid-cols-2 divide-y divide-[#26334D] overflow-hidden rounded-2xl sm:grid-cols-4 sm:divide-x sm:divide-y-0"
+        >
+          {[
+            { k: 'Source authoring', v: 'Blender 5.3' },
+            { k: 'Runtime mesh format', v: 'glTF 2.0 (GLB)' },
+            { k: 'Tone mapping & glow', v: 'ACES + Bloom' },
+            { k: 'Viewport inspection', v: '4 GLSL modes' },
+          ].map((item) => (
+            <div key={item.k} className="px-5 py-4">
+              <div className="text-[11px] text-[#94A3B8]">{item.k}</div>
+              <div className="mt-1 font-mono text-sm font-medium text-[#F0F4F8]">{item.v}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-6 grid gap-5 lg:grid-cols-12" data-no-orbit>
           {SPEC_ITEMS.map((item, idx) => {
             const Icon = ICONS[item.id as keyof typeof ICONS] ?? Layers;
             return (

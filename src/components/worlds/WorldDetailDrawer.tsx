@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Layers, X } from 'lucide-react';
-import type { LightingPreset, ShaderMode, WorldItem } from '@/data/studioData';
+import { ChevronLeft, ChevronRight, Layers, X } from 'lucide-react';
+import { WORLD_ITEMS, type LightingPreset, type ShaderMode, type WorldItem } from '@/data/studioData';
 import { WorldArtworkCanvas } from './WorldArtworkCanvas';
 import { Button } from '@/components/ui/button';
 import { sfx } from '@/lib/sfx';
@@ -9,33 +9,57 @@ import { sfx } from '@/lib/sfx';
 interface WorldDetailDrawerProps {
   world: WorldItem | null;
   onClose: () => void;
+  onSelectWorld: (world: WorldItem) => void;
   onApplyPreset: (mode: ShaderMode, lighting: LightingPreset) => void;
 }
 
 export function WorldDetailDrawer({
   world,
   onClose,
+  onSelectWorld,
   onApplyPreset,
 }: WorldDetailDrawerProps) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  const currentIdx = world ? WORLD_ITEMS.findIndex((w) => w.id === world.id) : -1;
+  const goOffset = useCallback(
+    (delta: number) => {
+      if (currentIdx === -1) return;
+      const nextIdx = (currentIdx + delta + WORLD_ITEMS.length) % WORLD_ITEMS.length;
+      sfx.play('switch');
+      onSelectWorld(WORLD_ITEMS[nextIdx]);
+    },
+    [currentIdx, onSelectWorld]
+  );
 
   useEffect(() => {
-    if (!world) return;
+    if (!world) {
+      wasOpenRef.current = false;
+      return;
+    }
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const focusTimer = window.setTimeout(() => closeRef.current?.focus(), 60);
+
+    let focusTimer: number | undefined;
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      focusTimer = window.setTimeout(() => closeRef.current?.focus(), 60);
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowRight') goOffset(1);
+      if (e.key === 'ArrowLeft') goOffset(-1);
     };
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      window.clearTimeout(focusTimer);
+      if (focusTimer !== undefined) window.clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [world, onClose]);
+  }, [world, onClose, goOffset]);
 
   return (
     <AnimatePresence>
@@ -47,17 +71,15 @@ export function WorldDetailDrawer({
           aria-labelledby="world-drawer-title"
           data-no-orbit
         >
-          {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-0 bg-[#050811]/72 backdrop-blur-sm"
+            className="absolute inset-0 bg-[#050811]/74 backdrop-blur-sm"
             onClick={onClose}
           />
 
-          {/* Slide-over drawer panel */}
           <motion.aside
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
@@ -66,32 +88,66 @@ export function WorldDetailDrawer({
             className="relative z-10 flex h-full w-full max-w-xl flex-col overflow-y-auto border-l border-[#26334D] bg-[#0F1728]/96 shadow-2xl backdrop-blur-2xl"
           >
             <div className="relative h-64 w-full shrink-0 overflow-hidden border-b border-[#26334D]">
-              <WorldArtworkCanvas worldKey={world.imageKey} className="h-full w-full" />
+              <WorldArtworkCanvas key={world.id} worldKey={world.imageKey} className="h-full w-full" />
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0F1728] via-[#0F1728]/25 to-transparent" />
-              <Button
-                ref={closeRef}
-                variant="secondary"
-                size="icon"
-                aria-label="Close world briefing"
-                onClick={onClose}
-                className="absolute right-4 top-4 bg-[#0D1321]/80"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-              <div className="absolute bottom-5 left-6 right-6">
-                <p className="text-xs font-medium text-[#E6A23C]">
-                  {world.genre} · {world.targetYear}
-                </p>
-                <h3
-                  id="world-drawer-title"
-                  className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#F0F4F8]"
+
+              {/* Top controls: Prev / Next + Close */}
+              <div className="absolute right-4 top-4 flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label="Previous world"
+                  onClick={() => goOffset(-1)}
+                  className="bg-[#0D1321]/82"
                 >
-                  {world.title}
-                </h3>
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  aria-label="Next world"
+                  onClick={() => goOffset(1)}
+                  className="bg-[#0D1321]/82"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+                <Button
+                  ref={closeRef}
+                  variant="secondary"
+                  size="icon"
+                  aria-label="Close world briefing"
+                  onClick={onClose}
+                  className="bg-[#0D1321]/82"
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+
+              <div className="absolute bottom-5 left-6 right-6 flex items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium text-[#E6A23C]">
+                    {world.genre} · {world.targetYear}
+                  </p>
+                  <h3
+                    id="world-drawer-title"
+                    className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#F0F4F8]"
+                  >
+                    {world.title}
+                  </h3>
+                </div>
+                <span className="font-mono text-xs text-[#94A3B8]">
+                  {currentIdx + 1} / {WORLD_ITEMS.length}
+                </span>
               </div>
             </div>
 
-            <div className="flex flex-1 flex-col gap-7 p-6 sm:p-8">
+            <motion.div
+              key={world.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              className="flex flex-1 flex-col gap-7 p-6 sm:p-8"
+            >
               <div>
                 <p className="text-sm leading-relaxed text-[#CBD5E1]">{world.narrative}</p>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -109,7 +165,6 @@ export function WorldDetailDrawer({
                 </div>
               </div>
 
-              {/* Technical metrics */}
               <div className="grid grid-cols-3 gap-3 border-y border-[#26334D] py-5">
                 {world.metrics.map((metric) => (
                   <div key={metric.label}>
@@ -121,7 +176,6 @@ export function WorldDetailDrawer({
                 ))}
               </div>
 
-              {/* Engineering highlights */}
               <div>
                 <h4 className="text-sm font-semibold text-[#F0F4F8]">
                   Engine implementation
@@ -136,7 +190,6 @@ export function WorldDetailDrawer({
                 </ul>
               </div>
 
-              {/* Live stage preview sync */}
               <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-[#26334D] pt-6">
                 <Button
                   variant="primary"
@@ -155,7 +208,7 @@ export function WorldDetailDrawer({
                   Close
                 </Button>
               </div>
-            </div>
+            </motion.div>
           </motion.aside>
         </div>
       )}

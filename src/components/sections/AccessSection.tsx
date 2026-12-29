@@ -122,11 +122,11 @@ export function AccessSection() {
 
         {/* Quiet minimal studio footer */}
         <footer className="mt-16 flex flex-col items-start justify-between gap-4 border-t border-[#26334D]/80 pt-8 text-xs text-[#94A3B8] sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="font-display text-sm font-semibold text-[#F0F4F8]">
               Orrery Interactive
             </span>
-            <span>Helios-9 real-time 3D engine</span>
+            <span>Blender 5.3 · Three.js · GLSL</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <a href="#worlds" className="hover:text-[#F0F4F8]">
@@ -140,6 +140,14 @@ export function AccessSection() {
             </a>
             <a href="#roadmap" className="hover:text-[#F0F4F8]">
               Roadmap
+            </a>
+            <a
+              href="https://github.com/MrStark0257/orrery-interactive"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[#E6A23C] hover:text-[#F4BE6A]"
+            >
+              GitHub
             </a>
             <span>© 2026</span>
           </div>
