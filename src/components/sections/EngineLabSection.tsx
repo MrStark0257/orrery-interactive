@@ -317,7 +317,7 @@ export function EngineLabSection({
           {/* Blender asset source bar */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#26334D]/80 bg-[#0D1424]/70 px-4 py-2.5 text-xs">
             <span className="text-[#94A3B8]">
-              Asset: <strong className="font-medium text-[#F0F4F8]">helios_core.glb</strong> · Blender 5.3 · 1.2 MB
+              Asset: <strong className="font-medium text-[#F0F4F8]">helios_core.glb</strong> · Blender 5.3 Mk II · 947 KB
             </span>
             <a
               href="./models/helios_core.glb"

@@ -315,7 +315,10 @@ export function OrreryStage({ settings, onTelemetry, onLoadProgress }: OrrerySta
               obj.name.includes('Conduit') ||
               obj.name.includes('Glow') ||
               obj.name.includes('Beacon') ||
-              obj.name.includes('EnergyLattice')
+              obj.name.includes('EnergyLattice') ||
+              obj.name.includes('Thruster') ||
+              obj.name.includes('Visor') ||
+              obj.name.includes('CorePearl')
             ) {
               origMat.emissive.set('#E6A23C');
               origMat.emissiveIntensity = 1.9;
